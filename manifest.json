@@ -1,0 +1,27 @@
+{
+  "name": "麻将点数计算器",
+  "short_name": "麻将计算器",
+  "description": "专业的麻将番数计算工具，支持正常胡牌、放冲、杠牌等多种计算模式",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#6366f1",
+  "orientation": "portrait",
+  "scope": "/",
+  "lang": "zh-CN",
+  "icons": [
+    {"src": "icons/icon-72x72.png", "sizes": "72x72", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/icon-96x96.png", "sizes": "96x96", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/icon-128x128.png", "sizes": "128x128", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/icon-144x144.png", "sizes": "144x144", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/icon-152x152.png", "sizes": "152x152", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/icon-384x384.png", "sizes": "384x384", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ],
+  "categories": ["games", "utilities"],
+  "shortcuts": [
+    {"name": "正常胡牌", "short_name": "正常", "description": "快速进入正常胡牌计算模式", "url": "/?mode=normal", "icons": [{"src": "icons/icon-96x96.png", "sizes": "96x96"}]},
+    {"name": "放冲计算", "short_name": "放冲", "description": "快速进入放冲计算模式", "url": "/?mode=fangchong", "icons": [{"src": "icons/icon-96x96.png", "sizes": "96x96"}]}
+  ]
+}

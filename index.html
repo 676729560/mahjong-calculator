@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>麻将点数计算器 - PWA版</title>
+    
+    <!-- PWA 配置 -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="麻将计算器">
+    <link rel="apple-touch-icon" href="icons/icon-192x192.png">
+    
+    <!-- Service Worker 注册 -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('service-worker.js')
+                    .then((reg) => console.log('SW注册成功'))
+                    .catch((err) => console.log('SW注册失败', err));
+            });
+        }
+        
+        // 添加到主屏幕提示
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            console.log('可以添加到主屏幕');
+        });
+    </script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --danger: #ef4444;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --info: #3b82f6;
+            --dark: #0f172a;
+            --gray-50: #f8fafc;
+            --gray-100: #f1f5f9;
+            --gray-200: #e2e8f0;
+            --gray-600: #475569;
+            --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            color: var(--gray-600);
+            line-height: 1.6;
+            padding-bottom: 100px;
+        }
+        .top-bar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            background: rgba(255,255,255,0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--gray-200);
+            z-index: 1000;
+            padding: 12px 20px;
+        }
+        .top-bar-content {
+            max-width: 800px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+        .logo {
+            font-size: 1.3em;
+            font-weight: 700;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .money-input-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--gray-100);
+            padding: 6px 12px;
+            border-radius: 8px;
+        }
+        .money-input {
+            width: 70px;
+            border: none;
+            background: transparent;
+            font-size: 1.1em;
+            font-weight: 600;
+            color: var(--primary);
+            text-align: center;
+        }
+        .main-content {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 80px 20px 40px;
+        }
+        .mode-switcher, .input-section, .result-hero {
+            background: white;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: var(--shadow);
+        }
+        .result-hero {
+            background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
+            color: white;
+        }
+        .mode-tabs {
+            display: flex;
+            gap: 10px;
+        }
+        .mode-tab {
+            flex: 1;
+            padding: 16px;
+            border: 2px solid var(--gray-200);
+            border-radius: 12px;
+            background: white;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .mode-tab.active {
+            border-color: var(--primary);
+            background: #eef2ff;
+        }
+        .mode-tab.fangchong.active {
+            border-color: var(--danger);
+            background: #fef2f2;
+        }
+        .options-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+        .option-btn {
+            padding: 12px;
+            border: 2px solid var(--gray-200);
+            border-radius: 10px;
+            background: white;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+            user-select: none;
+        }
+        .option-btn.active {
+            border-color: var(--primary);
+            background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+            color: var(--primary);
+            font-weight: 600;
+        }
+        .gang-btn.has-value {
+            border-color: var(--warning);
+            background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+        }
+        .gang-controls {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .gang-btn-control {
+            width: 28px;
+            height: 28px;
+            border: 2px solid var(--gray-300);
+            border-radius: 6px;
+            background: white;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 1.1em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .gang-btn-control:active {
+            transform: scale(0.95);
+        }
+        .result-cards {
+            display: grid;
+            gap: 16px;
+        }
+        .result-card-hero {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 16px;
+            padding: 24px;
+            text-align: center;
+        }
+        .result-card-hero.primary {
+            border-color: #fbbf24;
+            background: rgba(251,191,36,0.15);
+        }
+        .result-card-hero.fangchong {
+            border-color: #f87171;
+            background: rgba(248,113,113,0.15);
+        }
+        .card-label { font-size: 0.85em; opacity: 0.8; margin-bottom: 8px; }
+        .card-points { font-size: 2.2em; font-weight: 700; margin-bottom: 4px; }
+        .card-money { font-size: 1.6em; color: #fbbf24; font-weight: 700; }
+        .bottom-actions {
+            position: fixed;
+            bottom: 0; left: 0; right: 0;
+            background: white;
+            border-top: 1px solid var(--gray-200);
+            padding: 16px 20px;
+            display: flex;
+            gap: 12px;
+            z-index: 100;
+        }
+        .btn {
+            flex: 1;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 12px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-secondary { background: var(--gray-100); color: var(--gray-600); }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1); }
+        select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid var(--gray-200);
+            border-radius: 10px;
+            font-size: 1em;
+            background: white;
+        }
+        @media (max-width: 640px) {
+            .options-grid { grid-template-columns: repeat(2, 1fr); }
+            .top-bar-content { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <div class="top-bar-content">
+            <div class="logo"><span>🀄</span><span>麻将计算器</span></div>
+            <div class="money-input-wrap">
+                <label>每点</label>
+                <input type="number" id="moneyPerPoint" class="money-input" value="5" min="0.1" step="0.1" onchange="calculate()">
+                <span>元</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="mode-switcher">
+            <div class="mode-tabs">
+                <div class="mode-tab active" onclick="switchMode('normal')">
+                    <div style="font-size:1.8em;margin-bottom:8px">👤</div>
+                    <div style="font-weight:600">正常胡牌</div>
+                    <div style="font-size:0.8em;color:#94a3b8;margin-top:4px">番数×庄数×飞龙</div>
+                </div>
+                <div class="mode-tab fangchong" onclick="switchMode('fangchong')">
+                    <div style="font-size:1.8em;margin-bottom:8px">💥</div>
+                    <div style="font-weight:600">放冲</div>
+                    <div style="font-size:0.8em;color:#94a3b8;margin-top:4px">固定2点×庄数</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="input-section" id="normalInputs">
+            <div style="font-size:0.9em;font-weight:600;color:var(--gray-600);margin-bottom:16px">🎯 基础番数（可多选，相乘）</div>
+            <div class="options-grid" id="fanOptions"></div>
+            
+            <div style="font-size:0.9em;font-weight:600;color:var(--gray-600);margin:20px 0 16px">🐉 飞龙倍数</div>
+            <select id="feilong" onchange="calculate()">
+                <option value="1">无飞龙 (×1)</option>
+                <option value="2">飞1龙 (×2)</option>
+                <option value="4">飞2龙 (×4)</option>
+                <option value="8">飞3龙 (×8)</option>
+            </select>
+        </div>
+
+        <div class="input-section">
+            <div style="font-size:0.9em;font-weight:600;color:var(--gray-600);margin-bottom:16px">🏦 庄数设置</div>
+            <select id="zhuangshu" onchange="calculate()">
+                <option value="1">无庄 (×1)</option>
+                <option value="2">2庄 (×2)</option>
+                <option value="3">3庄 (×3)</option>
+                <option value="4">4庄 (×4)</option>
+                <option value="5">5庄 (×5)</option>
+            </select>
+        </div>
+
+        <div class="input-section">
+            <div style="font-size:0.9em;font-weight:600;color:var(--gray-600);margin-bottom:16px">🎲 杠牌点数（点击加减）</div>
+            <div class="options-grid" id="gangOptions"></div>
+            <div style="margin-top:12px;padding:12px;background:var(--gray-50);border-radius:8px;font-size:0.85em;color:var(--gray-600)">
+                <strong>💡 规则：</strong>明杠+1点/次，暗杠+2点/次
+            </div>
+        </div>
+
+        <div class="result-hero" id="resultArea">
+            <div style="text-align:center;margin-bottom:30px">
+                <div id="resultBadge" style="display:inline-block;padding:6px 16px;border-radius:20px;font-size:0.85em;font-weight:600;background:rgba(16,185,129,0.2);color:#6ee7b7;margin-bottom:12px">正常胡牌</div>
+                <div id="resultTitle" style="font-size:1.3em;font-weight:700">请选择番数开始计算</div>
+            </div>
+            <div class="result-cards" id="resultCards">
+                <div style="text-align:center;opacity:0.6;padding:40px">点击上方选项开始计算</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom-actions">
+        <button class="btn btn-secondary" onclick="resetCalculator()">🔄 重置</button>
+        <button class="btn btn-primary" onclick="saveRecord()">💾 保存记录</button>
+    </div>
+
+    <script>
+        const rules = {
+            fan: [
+                {id:'pinghu',name:'平胡',value:1},
+                {id:'paotou',name:'拋头',value:2},
+                {id:'pengpenghu',name:'碰碰胡',value:2},
+                {id:'dadiaoche',name:'大吊',value:2},
+                {id:'gangkai',name:'杠开',value:2},
+                {id:'gangpao',name:'杠拋',value:4}
+            ],
+            gang: [
+                {id:'minggang',name:'明杠',value:1,perClick:1},
+                {id:'angang',name:'暗杠',value:2,perClick:2}
+            ]
+        };
+        
+        let currentMode = 'normal';
+        let gangClicks = {minggang:0, angang:0};
+        let records = JSON.parse(localStorage.getItem('mahjong_records') || '[]');
+        
+        function init() {
+            const fanContainer = document.getElementById('fanOptions');
+            fanContainer.innerHTML = rules.fan.map(r => `
+                <div class="option-btn fan-btn" data-id="${r.id}" data-value="${r.value}" onclick="toggleFan('${r.id}')">
+                    <div style="font-weight:600">${r.name}</div>
+                    <div style="font-size:0.85em;color:var(--gray-400);margin-top:4px">×${r.value}</div>
+                </div>
+            `).join('');
+            
+            const gangContainer = document.getElementById('gangOptions');
+            gangContainer.innerHTML = rules.gang.map(r => `
+                <div class="option-btn gang-btn" id="gang-${r.id}" data-id="${r.id}" data-value="${r.value}">
+                    <div style="font-weight:600">${r.name}</div>
+                    <div style="font-size:0.85em;color:var(--gray-400)">+${r.perClick}点/次</div>
+                    <div class="gang-controls" onclick="event.stopPropagation()">
+                        <button class="gang-btn-control" style="color:var(--danger);border-color:#fecaca" onclick="adjustGang('${r.id}',-1)">−</button>
+                        <span id="count-${r.id}" style="min-width:32px;font-weight:700;text-align:center">0</span>
+                        <button class="gang-btn-control" style="color:var(--success);border-color:#bbf7d0" onclick="adjustGang('${r.id}',1)">+</button>
+                    </div>
+                    <div style="font-size:0.75em;color:var(--gray-400);margin-top:4px" id="detail-${r.id}">共 0 点</div>
+                </div>
+            `).join('');
+        }
+        
+        function switchMode(mode) {
+            currentMode = mode;
+            document.querySelectorAll('.mode-tab').forEach((t,i) => {
+                t.classList.toggle('active', (mode==='normal'&&i===0)||(mode==='fangchong'&&i===1));
+            });
+            document.getElementById('normalInputs').style.display = mode==='normal'?'block':'none';
+            if(mode==='fangchong') {
+                document.querySelectorAll('.fan-btn').forEach(b=>b.classList.remove('active'));
+            }
+            calculate();
+        }
+        
+        function toggleFan(id) {
+            if(currentMode!=='normal') return;
+            const btn = document.querySelector(`.fan-btn[data-id="${id}"]`);
+            btn.classList.toggle('active');
+            calculate();
+        }
+        
+        function adjustGang(id, delta) {
+            const newCount = Math.max(0, gangClicks[id] + delta);
+            gangClicks[id] = newCount;
+            const perClick = id==='minggang'?1:2;
+            document.getElementById(`count-${id}`).textContent = newCount;
+            document.getElementById(`detail-${id}`).textContent = `共 ${newCount*perClick} 点`;
+            document.getElementById(`gang-${id}`).classList.toggle('has-value', newCount>0);
+            calculate();
+        }
+        
+        function getFanProduct() {
+            const active = document.querySelectorAll('.fan-btn.active');
+            if(active.length===0) return 0;
+            let p = 1;
+            active.forEach(b => p *= parseInt(b.dataset.value));
+            return p;
+        }
+        
+        function calculate() {
+            const money = parseFloat(document.getElementById('moneyPerPoint').value) || 5;
+            const zhuang = parseInt(document.getElementById('zhuangshu').value) || 1;
+            let gangSum = gangClicks.minggang * 1 + gangClicks.angang * 2;
+            
+            const badge = document.getElementById('resultBadge');
+            const title = document.getElementById('resultTitle');
+            const cards = document.getElementById('resultCards');
+            
+            if(currentMode === 'fangchong') {
+                const base = 2 * zhuang;
+                badge.style.background = 'rgba(239,68,68,0.2)';
+                badge.style.color = '#fca5a5';
+                badge.textContent = '💥 放冲（点炮）';
+                title.textContent = `基础 ${base} 点 = 2×${zhuang}庄`;
+                
+                cards.innerHTML = `
+                    <div class="result-card-hero fangchong primary">
+                        <div class="card-label">💥 放冲者支付</div>
+                        <div class="card-points">${base*3+gangSum} 点</div>
+                        <div class="card-money">¥${((base*3+gangSum)*money).toFixed(1)}</div>
+                        <div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.2);font-size:0.85em;opacity:0.8">${base}×3${gangSum>0?'+'+gangSum:''}</div>
+                    </div>
+                    <div class="result-card-hero">
+                        <div class="card-label">🎪 3摊承包</div>
+                        <div class="card-points">${base*3+gangSum} 点</div>
+                        <div class="card-money">¥${((base*3+gangSum)*money).toFixed(1)}</div>
+                    </div>
+                    <div class="result-card-hero">
+                        <div class="card-label">🏆 3摊倒吊</div>
+                        <div class="card-points">${base*5+gangSum} 点</div>
+                        <div class="card-money">¥${((base*5+gangSum)*money).toFixed(1)}</div>
+                    </div>
+                `;
+            } else {
+                const fan = getFanProduct();
+                if(fan === 0) {
+                    badge.style.background = 'rgba(16,185,129,0.2)';
+                    badge.style.color = '#6ee7b7';
+                    badge.textContent = '👤 正常胡牌';
+                    title.textContent = '请选择番数开始计算';
+                    cards.innerHTML = '<div style="text-align:center;opacity:0.6;padding:40px">点击上方"平胡、拋头"等选项<br><small style="display:block;margin-top:8px">可多选，番数相乘</small></div>';
+                    return;
+                }
+                const feilong = parseInt(document.getElementById('feilong').value) || 1;
+                const base = fan * zhuang * feilong;
+                
+                badge.style.background = 'rgba(16,185,129,0.2)';
+                badge.style.color = '#6ee7b7';
+                badge.textContent = '👤 正常胡牌';
+                title.textContent = `基础 ${base} 点 = ${fan}×${zhuang}×${feilong}`;
+                
+                cards.innerHTML = `
+                    <div class="result-card-hero primary">
+                        <div class="card-label">👤 正常支付</div>
+                        <div class="card-points">${base+gangSum} 点</div>
+                        <div class="card-money">¥${((base+gangSum)*money).toFixed(1)}</div>
+                        <div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.2);font-size:0.85em;opacity:0.8">${base}${gangSum>0?'+'+gangSum:''}</div>
+                    </div>
+                    <div class="result-card-hero">
+                        <div class="card-label">🎪 3摊承包</div>
+                        <div class="card-points">${base*3+gangSum} 点</div>
+                        <div class="card-money">¥${((base*3+gangSum)*money).toFixed(1)}</div>
+                    </div>
+                    <div class="result-card-hero">
+                        <div class="card-label">🏆 3摊倒吊</div>
+                        <div class="card-points">${base*5+gangSum} 点</div>
+                        <div class="card-money">¥${((base*5+gangSum)*money).toFixed(1)}</div>
+                    </div>
+                `;
+            }
+        }
+        
+        function saveRecord() {
+            const fanProduct = getFanProduct();
+            if(currentMode==='normal' && fanProduct===0) {
+                alert('请先选择番数');
+                return;
+            }
+            
+            const money = parseFloat(document.getElementById('moneyPerPoint').value) || 5;
+            const zhuang = parseInt(document.getElementById('zhuangshu').value) || 1;
+            const gangSum = gangClicks.minggang * 1 + gangClicks.angang * 2;
+            let base, result;
+            
+            if(currentMode==='fangchong') {
+                base = 2 * zhuang;
+                result = {mode:'放冲', base:base, points:base*3+gangSum, money:((base*3+gangSum)*money).toFixed(1)};
+            } else {
+                const feilong = parseInt(document.getElementById('feilong').value) || 1;
+                base = fanProduct * zhuang * feilong;
+                result = {mode:'正常', base:base, points:base+gangSum, money:((base+gangSum)*money).toFixed(1)};
+            }
+            
+            result.time = new Date().toLocaleString('zh-CN');
+            result.zhuang = zhuang;
+            result.gang = gangSum;
+            
+            records.unshift(result);
+            localStorage.setItem('mahjong_records', JSON.stringify(records));
+            alert('✅ 记录已保存！\n' + result.mode + ' ' + result.points + '点 = ¥' + result.money);
+        }
+        
+        function resetCalculator() {
+            document.querySelectorAll('.fan-btn').forEach(b => b.classList.remove('active'));
+            gangClicks = {minggang:0, angang:0};
+            document.getElementById('count-minggang').textContent = '0';
+            document.getElementById('count-angang').textContent = '0';
+            document.getElementById('detail-minggang').textContent = '共 0 点';
+            document.getElementById('detail-angang').textContent = '共 0 点';
+            document.querySelectorAll('.gang-btn').forEach(b => b.classList.remove('has-value'));
+            document.getElementById('zhuangshu').value = '1';
+            document.getElementById('feilong').value = '1';
+            document.getElementById('moneyPerPoint').value = '5';
+            switchMode('normal');
+        }
+        
+        init();
+        switchMode('normal');
+    </script>
+</body>
+</html>
